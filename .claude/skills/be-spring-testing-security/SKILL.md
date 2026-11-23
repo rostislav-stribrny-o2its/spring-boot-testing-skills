@@ -104,7 +104,7 @@ gets `403` everywhere; `ACTIVE` without the required business role gets `403`
 - unpaired, no role and each entry-ban reason the application defines → the status endpoint
   (example: `/api/users/me`) **and any other** endpoint `403` `application/problem+json`, `type`
   `/problems/no-access`, with that `reason`: `UNPAIRED` for an account no person matches, with an
-  audit record of the account's `sub`, and `NO_ROLE` for a paired person without any role (states of
+  audit record of the account's `sub` once the application has an audit module (`be-oauth2-resource-server` reference §4), and `NO_ROLE` for a paired person without any role (states of
   the mechanism, recommended names); one row per entry-ban reason (*example:* `SUSPENDED`);
 - paired and active → `/api/users/me` `200` with identity, roles, `permissions`, `Cache-Control: no-store`;
 - a token with only the entry role → `/api/users/me` is reached (not caught by the `/api/**` rule) —
