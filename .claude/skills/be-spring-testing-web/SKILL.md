@@ -91,7 +91,7 @@ class WeatherApiIT extends AbstractIT {   // @SpringBootTest + @AutoConfigureMoc
 
 Only for a large, slow-starting app where you want a fast loop on the web layer; otherwise use the shared `@SpringBootTest` (load `be-spring-testing-strategy` for the trade-off).
 
-- `@WebMvcTest(controllers = { A.class, B.class })` (`org.springframework.boot.webmvc.test.autoconfigure`) loads those controllers, `@ControllerAdvice`, converters, filters and other web components, and auto-configures `MockMvcTester`. Services and repositories are not loaded. With the delegate pattern the controllers are the generated `…ApiController`s; `@Import` the matching `…ApiDelegateImpl` (and `LibSecurityConfiguration`). A slice with mocks is a `*Test` (`be-testing-conventions`).
+- `@WebMvcTest(controllers = { A.class, B.class })` (`org.springframework.boot.webmvc.test.autoconfigure`) loads those controllers, `@ControllerAdvice`, converters, filters and other web components, and auto-configures `MockMvcTester`. Services and repositories are not loaded. With the delegate pattern the controllers are the generated `…ApiGenController`s; `@Import` the matching `…ApiDelegateImpl` (and `LibSecurityConfiguration`). A slice with mocks is a `*Test` (`be-testing-conventions`).
 - Provide the controllers' dependencies with `@MockitoBean`.
 - Group related controllers that share dependencies in one slice. A slice per controller is one context per controller, which thrashes the cache.
 - A slice doesn't load your `SecurityFilterChain`: import it (load `be-spring-testing-security`).

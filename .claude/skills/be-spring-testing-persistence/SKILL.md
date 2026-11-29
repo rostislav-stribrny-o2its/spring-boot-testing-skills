@@ -114,6 +114,8 @@ Only for a large, slow-starting app (load `be-spring-testing-strategy`). If the 
 
 Flyway CI checks (format and duplicate versions, `flyway validate`, empty database, upgrade from the last release) are described in the `db-flyway-migrations` skill; the persistence suite runs on the database those checks produce.
 
+A guard over the migrated schema (an `*IT` reading `pg_catalog`) is proven red by moving the new migration out of `src/main/resources/db/migration/` and running `./mvnw -B clean verify -pl :<service> -am -Dit.test=<Guard>IT`: without `clean` the moved file stays in `target/classes` and Flyway still applies it, so the guard passes. Move the file back before any other step.
+
 ## Provenance
 
 Modified for this application's Java base (Spring Data JDBC + `JdbcClient`, no JPA, PostgreSQL 18) — this file has been changed from the original.

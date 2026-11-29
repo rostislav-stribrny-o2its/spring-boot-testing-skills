@@ -21,7 +21,7 @@ and boundary cases of ADR-STACK-00006 point 5; it applies unless an application 
 The person identifier, the entry-ban reasons, the role codes and the test range of person
 identifiers are the application's own decisions and appear here only as marked examples.
 
-**Step 0 — load the application supplement.** Before applying any value marked *example*, list
+**Step 0 — load the application supplement.** Before applying this skill, list
 `.agents/skills/app-*/SKILL.md` and load every one whose description names this skill. Such a
 supplement (an application skill, name prefix `app-`) carries the application's values and
 overrides this skill on the same point.
@@ -133,7 +133,7 @@ example: suspended).
 A slice without our `SecurityFilterChain` runs under Boot's defaults and passes for the wrong reasons.
 
 ```java
-@WebMvcTest(UsersApiController.class)                                  // generated controller of the area
+@WebMvcTest(UsersApiGenController.class)                               // generated controller of the area
 @Import({UsersApiDelegateImpl.class, LibSecurityConfiguration.class})   // our delegate + real chain (+ lib-web)
 class UsersApiSecurityTest {                                            // slice with mocks = *Test
     @MockitoBean UserAccessService userAccessService;
@@ -263,7 +263,7 @@ class KeycloakSecurityIT extends AbstractIT {   // shared IT base class (be-test
 
 ## Gotchas
 
-- Agent applies an example value without loading the `app-` supplement that names this skill — Step 0 first: list `.agents/skills/app-*/SKILL.md`
+- Agent applies the skill without loading the `app-` supplement that names it — Step 0 first: list `.agents/skills/app-*/SKILL.md`
 - Agent rewrites the repository's `TestAuthentications` to match the sketch above — the repository's `TestAuthentications` wins
 - Agent uses plain `jwt()` for code that reads `AppAuthentication` — `authentication(TestAuthentications…)`
 - Agent invents authorities (`ROLE_USER`, `SCOPE_read`) — use what the converter produces: `ROLE_ENTRY`, `ROLE_ACTIVE`, `ROLE_<CODE>`
