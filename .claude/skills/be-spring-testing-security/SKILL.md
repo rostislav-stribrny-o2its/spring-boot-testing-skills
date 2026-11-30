@@ -97,7 +97,9 @@ For each protected operation (read the filter chain and every `@PreAuthorize`), 
 the general matrix in `be-testing-conventions`, made concrete here: `401` comes with
 `WWW-Authenticate: Bearer error="invalid_token"` and an empty body; a token without the entry role
 gets `403` everywhere; `ACTIVE` without the required business role gets `403`
-`/problems/access-denied`.
+`/problems/operation-not-permitted`. The read-scope rows (`404` outside the read scope, references in `data`
+and `expected`, `403` on a visible record) are in `be-testing-conventions`, "Security regression
+matrix".
 
 **Rows of the application-roles model** (pattern (a), ADR-STACK-00002 point 3; `be-oauth2-resource-server`):
 
