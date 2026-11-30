@@ -1,7 +1,7 @@
 ---
 name: be-spring-testing-persistence
 description: >
-  Java/Spring backend: test the persistence layer of Spring Boot apps on Spring Data JDBC and JdbcClient - aggregate repositories, custom and JdbcClient queries, streaming reads, aggregate mappings, database constraints, Flyway migrations and transactions - with PostgreSQL in Testcontainers and @ServiceConnection, @DataJdbcTest/@JdbcTest and @Sql. Use when adding or changing repositories, queries, entities or migrations, or when Spring tests need a database.
+  Java/Spring backend: test the persistence layer of Spring Boot apps on Spring Data JDBC and JdbcClient - aggregate repositories, custom and JdbcClient queries, streaming reads, aggregate mappings, database constraints, Flyway migrations and transactions - with PostgreSQL in Testcontainers (URL by DynamicPropertyRegistrar, connected as the runtime login), @DataJdbcTest/@JdbcTest and @Sql. Use when adding or changing repositories, queries, entities or migrations, or when Spring tests need a database.
 ---
 
 # Testing persistence
@@ -32,17 +32,21 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 public class TestcontainersConfiguration {
 
     @Bean
-    @ServiceConnection
     PostgreSQLContainer postgres() {
         return new PostgreSQLContainer(TestImages.POSTGRES)     // same reference as docker-compose.yml
             .withInitScript("db/test-admin.sql");                // schemas and roles, as the DB admin script
     }
+
+    @Bean
+    DynamicPropertyRegistrar postgresUrl(PostgreSQLContainer postgres) {
+        return registry -> registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    }
 }
 ```
 
-The full base class (`AbstractIT`), `TestImages` and `db/test-admin.sql` are defined in `be-testing-conventions`.
+The full base class (`AbstractIT`, with the runtime and owner logins), `TestImages` and `db/test-admin.sql` are defined in `be-testing-conventions`.
 
-- `@ServiceConnection` points the datasource at the container; no URL or credential properties needed. The container starts with the context and stops when the context closes.
+- The registrar gives the datasource only the container's URL; the logins come from the importing class's properties: `AbstractIT`, and a slice that imports `TestcontainersConfiguration` ("Slices: `@DataJdbcTest`, `@JdbcTest`") repeats its `spring.datasource.username`/`password` and `spring.flyway.user`/`password` lines. No `@ServiceConnection` here: it would impose the container's superuser (`be-testing-conventions`). The container starts with the context and stops when the context closes.
 - `@Import(TestcontainersConfiguration.class)` on the application's shared IT base class (`AbstractIT`), so every class shares one context and one container (load `be-spring-testing-fast`).
 - Starting the context runs Flyway against the container, so `contextLoads()` proves the migrations apply to the real engine. The image's major version matches production (PostgreSQL 18); never test on H2 or another major version.
 - **Tie the container's lifecycle to the context, as above.** A `static @Container` field under `@Testcontainers` is stopped by JUnit after its class, while the cached context still points at it: the next class that reuses that context fails with connection errors. Its `@DynamicPropertySource` method also gives each class its own cache key.
@@ -106,7 +110,7 @@ Only for a large, slow-starting app (load `be-spring-testing-strategy`). If the 
 - `@DataJdbcTest` loads Spring Data JDBC repositories, the mapping context, the datasource and migrations; `@JdbcTest` loads the datasource, `JdbcTemplate`/`JdbcClient` and migrations, for read queries without repositories. Each comes from the matching Boot 4 test starter (Spring Data JDBC, or JDBC). `@DataJpaTest` does not apply — the base has no JPA.
 - Your `@Repository` classes that wrap a Spring Data repository and a MapStruct persistence mapper are not component-scanned by these slices: `@Import` them (and the mapper) explicitly.
 - Every test is `@Transactional` and rolled back. Opt out with `@Transactional(propagation = Propagation.NOT_SUPPORTED)` on the class or method.
-- `@AutoConfigureTestDatabase` (default `replace = NON_TEST`) swaps the datasource for an embedded H2, HSQLDB or Derby *unless* it already points at a test database: a `@ServiceConnection` container, a `@DynamicPropertySource` URL, or a Testcontainers JDBC URL. `@Import(TestcontainersConfiguration.class)` therefore keeps the real engine. Without one, the embedded database must be on the test classpath.
+- `@AutoConfigureTestDatabase` (default `replace = NON_TEST`) swaps the datasource for an embedded H2, HSQLDB or Derby *unless* it already points at a test database: a `@ServiceConnection` container, a `@DynamicPropertySource` or `DynamicPropertyRegistrar` URL, or a Testcontainers JDBC URL. `@Import(TestcontainersConfiguration.class)` therefore keeps the real engine. Without one, the embedded database must be on the test classpath.
 - An embedded database can't run engine-specific SQL: native queries, and migrations that use the engine's types or functions.
 - `properties = …` and each slice annotation change the cache key, as on `@SpringBootTest`.
 
