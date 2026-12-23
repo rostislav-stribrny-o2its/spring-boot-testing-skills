@@ -26,6 +26,7 @@ Done when every derived or custom query has a matching and a non-matching case, 
 Dependencies (test scope): `org.springframework.boot:spring-boot-testcontainers` and the Testcontainers module for the engine, such as `org.testcontainers:testcontainers-postgresql` (Testcontainers 2).
 
 ```java
+import app.lib.db.testing.PostgresServerParameters;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -33,8 +34,9 @@ public class TestcontainersConfiguration {
 
     @Bean
     PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer(TestImages.POSTGRES)     // same reference as docker-compose.yml
-            .withInitScript("db/test-admin.sql");                // schemas and roles, as the DB admin script
+        return PostgresServerParameters.configure(                // deploy declaration's server command (be-testing-conventions)
+            new PostgreSQLContainer(TestImages.POSTGRES)          // same reference as docker-compose.yml
+                .withInitScript("db/test-admin.sql"));            // schemas and roles, as the DB admin script
     }
 
     @Bean
@@ -93,6 +95,7 @@ Spring Data JDBC has no persistence context: `save(...)` runs the SQL immediatel
 - Test each read query with matching and non-matching rows, and assert the projected `…Row` fields (types, nulls, scale of `numeric`).
 - A query returning a `Stream` must be consumed inside a transaction and closed: in the test, wrap the call in a `TransactionTemplate` and a try-with-resources block, the same way production code does. A test that reads the stream outside a transaction hides the real failure mode.
 - To prove streaming really happens (PostgreSQL streams only with autocommit off and a fetch size), assert the configured fetch size on the `JdbcTemplate` behind the `JdbcClient` (`spring.jdbc.template.fetch-size`), or test the query against a data set larger than the fetch size.
+- A plan check (`EXPLAIN ANALYZE`) after a rolled back write, such as a preview, sees one dead version of every row it wrote: `actual rows` of an index node is a multiple of the live rows. Bound it by the number of versions, or assert on the heap node and `Rows Removed by Filter`, which stay exact.
 
 ## Transactions in tests
 
@@ -102,6 +105,8 @@ Spring Data JDBC has no persistence context: `save(...)` runs the SQL immediatel
 - With `RANDOM_PORT` or `@Async` code, other threads can't see the test's uncommitted data, and the rollback doesn't undo what they wrote.
 
 For flow tests, reset data in `@BeforeEach` instead. To test a `@Transactional` service's rollback, keep the test non-transactional: make a collaborator throw (`doThrow` on a `@MockitoBean`, or a `@MockitoSpyBean`), call the service, then assert the repository is unchanged.
+
+A concurrency test that waits until another session is blocked polls on a connection in autocommit, or reads `pg_locks` (`WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))` from the holder's connection): within a transaction `pg_stat_activity` keeps the snapshot of its first read, so a session that connects later never appears. Its `query` is cut at 1 024 bytes (`track_activity_query_size`), so match the start of the waiting statement (`%FROM <table> <alias>%`), never its end (`%FOR UPDATE OF x%`).
 
 ## Slices: `@DataJdbcTest`, `@JdbcTest`
 
