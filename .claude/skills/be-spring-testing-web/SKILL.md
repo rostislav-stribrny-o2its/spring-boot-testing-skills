@@ -24,7 +24,7 @@ Other cases:
 
 ## Steps: writing a web test class
 
-1. **Extend the application's shared IT base class** (`AbstractIT`, `be-testing-conventions`); the class is an `*IT`. Any extra per-class configuration costs a new context; load `be-spring-testing-fast` first.
+1. **Choose the layer** (`be-testing-conventions`, "Which test where"): the contract of an operation extends `AbstractWebTest` (`*Test`, services replaced), a main path extends the shared IT base class `AbstractIT` (`*IT`). Any extra per-class configuration costs a new context; load `be-spring-testing-fast` first.
 2. **Stub external systems.** The beans that reach outside the app (e.g. the mail sender) are `@MockitoBean`s declared once in the base class; autowire them, give them default answers in `@BeforeEach`, and override per test where the scenario needs it.
 3. **Reset state** in `@BeforeEach` (`repository.deleteAll()`), because the context and its data are shared across test classes.
 4. **Add domain helpers** for repeated arrange steps (`selectCity("Paris")`), so each test reads as intent.
@@ -87,15 +87,12 @@ class WeatherApiIT extends AbstractIT {   // @SpringBootTest + @AutoConfigureMoc
 - Ignore specific values in a strict comparison: `.bodyJson().isEqualTo(expected, JsonAssert.comparator(new CustomComparator(JSONCompareMode.LENIENT, new Customization("[*].cityId", (a, e) -> true))))`.
 - `MockMvcTester` deserializes JSON only. For XML or other formats, read `response.getResponse().getContentAsByteArray()` and parse it yourself.
 
-## Web slice: `@WebMvcTest`
+## Web slice
 
-Only for a large, slow-starting app where you want a fast loop on the web layer; otherwise use the shared `@SpringBootTest` (load `be-spring-testing-strategy` for the trade-off).
-
-- `@WebMvcTest(controllers = { A.class, B.class })` (`org.springframework.boot.webmvc.test.autoconfigure`) loads those controllers, `@ControllerAdvice`, converters, filters and other web components, and auto-configures `MockMvcTester`. Services and repositories are not loaded. With the delegate pattern the controllers are the generated `…ApiGenController`s; `@Import` the matching `…ApiDelegateImpl` (and `LibSecurityConfiguration`). A slice with mocks is a `*Test` (`be-testing-conventions`).
-- Provide the controllers' dependencies with `@MockitoBean`.
-- Group related controllers that share dependencies in one slice. A slice per controller is one context per controller, which thrashes the cache.
-- A slice doesn't load your `SecurityFilterChain`: import it (load `be-spring-testing-security`).
-- Everything else in this skill (requests, assertions, the mock MVC limits below) applies unchanged.
+The one slice of the suite is `AbstractWebTest` (`be-testing-conventions`, "The shared web slice"): a `@WebMvcTest` with all
+generated controllers, their delegates, the real security and problem handler, every service a mock. The contract tests of
+an operation belong there. A `@WebMvcTest(…)` per controller is one context per controller, which thrashes the cache. The
+requests, assertions and limits of this skill apply unchanged.
 
 ## What the mock MVC stack does not run
 
@@ -138,4 +135,4 @@ Modified for this application's Java base — this file has been changed from th
 Source: [Kehrlann/spring-boot-testing-skills](https://github.com/Kehrlann/spring-boot-testing-skills),
 Apache License 2.0 (see `LICENSE.txt`); original content by Daniel Garnier-Moiroux.
 Changes: test classes extend the shared IT base class and use the `*IT` suffix; error statuses per
-ADR-STACK-00004 (422/400); slices with the generated controllers; browser-testing references removed.
+ADR-STACK-00004 (422/400); one shared web slice; browser-testing references removed.
