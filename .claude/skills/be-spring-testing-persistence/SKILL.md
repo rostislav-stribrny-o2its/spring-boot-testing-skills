@@ -106,7 +106,7 @@ Spring Data JDBC has no persistence context: `save(...)` runs the SQL immediatel
 
 For flow tests, reset data in `@BeforeEach` instead. To test a `@Transactional` service's rollback, keep the test non-transactional: make a collaborator throw (`doThrow` on a `@MockitoBean`, or a `@MockitoSpyBean`), call the service, then assert the repository is unchanged.
 
-A concurrency test that waits until another session is blocked polls on a connection in autocommit, or reads `pg_locks` (`WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))` from the holder's connection): within a transaction `pg_stat_activity` keeps the snapshot of its first read, so a session that connects later never appears. Its `query` is cut at 1 024 bytes (`track_activity_query_size`), so match the start of the waiting statement (`%FROM <table> <alias>%`), never its end (`%FOR UPDATE OF x%`).
+A concurrency test that waits until another session is blocked asks `LockWaits` of the test root (`forRow`, `forRow(table)`, `sessions`; `behindCaller` from the transaction or connection that holds the lock), which reads `pg_locks`. Never read the wait from `pg_stat_activity` (guard `LockWaitsGuardTest`): within a transaction that view keeps the snapshot of its first read, so a session that connects later never appears, and its `query` is cut at 1 024 bytes (`track_activity_query_size`).
 
 ## Slices: `@DataJdbcTest`, `@JdbcTest`
 
@@ -124,6 +124,13 @@ Only for a large, slow-starting app (load `be-spring-testing-strategy`). If the 
 Flyway CI checks (format and duplicate versions, `flyway validate`, empty database, upgrade from the last release) are described in the `db-flyway-migrations` skill; the persistence suite runs on the database those checks produce.
 
 A guard over the migrated schema (an `*IT` reading `pg_catalog`) is proven red by moving the new migration out of `src/main/resources/db/migration/` and running `./mvnw -B clean verify -pl :<service> -am -Dit.test=<Guard>IT`: without `clean` the moved file stays in `target/classes` and Flyway still applies it, so the guard passes. Move the file back before any other step.
+
+## What every statement proves
+
+Each SQL statement has its own cases in the repository `*IT`, shared fragments included: the read scope (a row outside it is
+in no page, total or count), the version condition of an update or delete (a moved version changes nothing), each branch of
+a built statement, empty values, sort and page. A rule proved at one statement says nothing about the next one that embeds
+it (ADR-STACK-00006 point 5). Example: `backend/backend-service/src/test/java/app/backend/counter/persistence/CounterRepositoryIT.java`.
 
 ## Provenance
 
