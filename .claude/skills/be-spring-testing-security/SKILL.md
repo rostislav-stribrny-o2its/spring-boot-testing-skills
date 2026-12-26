@@ -30,7 +30,8 @@ overrides this skill on the same point.
 
 | Level | Suffix | What it proves | Keycloak |
 |---|---|---|---|
-| access matrix | `*Test` for a `@WebMvcTest` slice with mocks; `*IT` for tests in the shared context (`AbstractIT`) — the rule of `be-testing-conventions` | every rule of the access matrix, per operation | faked: `authentication(...)`, `jwt()`, `@WithMockUser` |
+| access matrix | `*Test` in the shared web slice (`AbstractWebTest`, `be-testing-conventions`) | `401` and `403` by role, per operation |
+| refusals the data decide | `*IT` in the shared context (`AbstractIT`), once per rule; per command a unit test that it calls the rule and writes nothing after a refusal | `404` outside the read scope, `403` on one record, a caller refused by the application's data | faked: `authentication(...)`, `jwt()`, `@WithMockUser` |
 | **one** Keycloak IT | `*IT` | the real token passes our decoder: issuer, JWKS/RS256, audience, `azp`, claims, converter | real, in Testcontainers |
 
 The fakes **bypass the decoder and the converter**. The matrix is therefore tested with fakes
@@ -93,15 +94,16 @@ assertThat(mvc.get().uri("/api/orders/7")
 
 ## The access matrix
 
-For each protected operation (read the filter chain and every `@PreAuthorize`), one test per row of
-the general matrix in `be-testing-conventions`, made concrete here: `401` comes with
+For each protected operation (read the filter chain and every `@PreAuthorize`), the rows by role of the general matrix in
+`be-testing-conventions` in the shared web slice, made concrete here: `401` comes with
 `WWW-Authenticate: Bearer error="invalid_token"` and an empty body; a token without the entry role
 gets `403` everywhere; `ACTIVE` without the required business role gets `403`
-`/problems/operation-not-permitted`. The read-scope rows (`404` outside the read scope, references in `data`
-and `expected`, `403` on a visible record) are in `be-testing-conventions`, "Security regression
+`/problems/operation-not-permitted` and reaches no service. The read-scope rows (`404` outside the read scope, references in `data`
+and `expected`, `403` on a visible record) are an `*IT` once per rule, in `be-testing-conventions`, "Security regression
 matrix".
 
-**Rows of the application-roles model** (pattern (a), ADR-STACK-00002 point 3; `be-oauth2-resource-server`):
+**Rows of the application-roles model** (pattern (a), ADR-STACK-00002 point 3; `be-oauth2-resource-server`), once for the
+application, not per operation; those a stubbed decision shows in the web slice, those the database decides as an `*IT`:
 
 - unpaired, no role and each entry-ban reason the application defines → the status endpoint
   (example: `/api/users/me`) **and any other** endpoint `403` `application/problem+json`, `type`
@@ -130,24 +132,23 @@ other than the entry role never become authorities; `noAccessReason()` per state
 role removed, unpaired, without role, and one case per entry-ban reason of the application;
 example: suspended).
 
-## Slices: load the real security configuration
+## The web slice loads the real security configuration
 
-A slice without our `SecurityFilterChain` runs under Boot's defaults and passes for the wrong reasons.
+A slice without our `SecurityFilterChain` runs under Boot's defaults and passes for the wrong reasons. `AbstractWebTest`
+imports `LibSecurityConfiguration`; `ApplicationAccess` and `JwtDecoder` are mocks the fakes never reach. A test class adds
+no slice, `@Import` or mock of its own (`be-testing-conventions`, "The shared web slice"):
 
 ```java
-@WebMvcTest(UsersApiGenController.class)                               // generated controller of the area
-@Import({UsersApiDelegateImpl.class, LibSecurityConfiguration.class})   // our delegate + real chain (+ lib-web)
-class UsersApiSecurityTest {                                            // slice with mocks = *Test
-    @MockitoBean UserAccessService userAccessService;
-    @MockitoBean ApplicationAccess applicationAccess;   // required by the converter bean, not called by fakes
-    @MockitoBean JwtDecoder jwtDecoder;                 // no issuer in a slice; fakes never reach it
-    @Autowired MockMvcTester mvc;
-    …
+class OrderControllerTest extends AbstractWebTest {   // *Test, no database
+    @Autowired OrderService orderService;             // the mock of the slice
+
+    @ParameterizedTest
+    @MethodSource("operations")                       // path and valid body of every operation of the tag
+    void everyOperation_withoutTokenIs401AndWithoutRole403(String path, String body) throws Exception { … }
 }
 ```
 
-`@MockitoBean` (Boot 4), never `@MockBean`. Every distinct set of mocks is a new context — keep one
-slice per API area, or test the matrix in the shared context (`AbstractIT`, `be-testing-conventions`).
+Example: `backend/backend-service/src/test/java/app/backend/counter/api/CounterControllerTest.java`.
 
 ## CSRF
 
@@ -269,7 +270,7 @@ class KeycloakSecurityIT extends AbstractIT {   // shared IT base class (be-test
 - Agent rewrites the repository's `TestAuthentications` to match the sketch above — the repository's `TestAuthentications` wins
 - Agent uses plain `jwt()` for code that reads `AppAuthentication` — `authentication(TestAuthentications…)`
 - Agent invents authorities (`ROLE_USER`, `SCOPE_read`) — use what the converter produces: `ROLE_ENTRY`, `ROLE_ACTIVE`, `ROLE_<CODE>`
-- Agent tests only the happy path — every operation gets its 401, 403 and allowed rows
+- Agent tests only the happy path — every operation gets its 401, 403 and allowed rows, in the web slice
 - Agent disables filters or adds a permissive test security configuration — always the real `LibSecurityConfiguration`
 - Agent adds a second Keycloak IT class or a Keycloak container per test — one class, static containers
 - Agent copies the realm into `src/test/resources` — import the repository realm; only the IT client is test-only

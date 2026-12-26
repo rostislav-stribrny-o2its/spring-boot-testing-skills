@@ -29,18 +29,19 @@ cases) are set by ADR-STACK-00006.
 | What can break | Test type | Skill to load |
 |---|---|---|
 | Business logic with many branches, calculations, input combinations | Plain JUnit unit test: `new` the class, pass collaborators (mocks or hand-written stubs) to the constructor, call methods directly. No Spring, runs in milliseconds. | — |
-| A user flow: HTTP request → controller → services → database | `MockMvcTester` in a class extending the shared base class `AbstractIT` (`@SpringBootTest` + `@AutoConfigureMockMvc`) | `be-spring-testing-web` |
+| The web layer: status and shape of the answer, `400`, `422`, `401`, `403` by role, errors mapped to Problem Details | `MockMvc` in a `*Test` extending the shared web slice `AbstractWebTest`, services replaced | `be-testing-conventions` |
+| A main path of the application: HTTP request → controller → services → database | `MockMvcTester` in a class extending the shared base class `AbstractIT` (`@SpringBootTest` + `@AutoConfigureMockMvc`) | `be-spring-testing-web` |
 | Servlet-container behaviour: error pages, sessions, Tomcat valves | `@SpringBootTest(webEnvironment = RANDOM_PORT)` | `be-spring-testing-web` |
-| Who may call what: URL rules, method security, CSRF | The row above that matches, plus Spring Security test support | `be-spring-testing-security` |
+| Who may call what: URL rules, method security, CSRF | The web layer's row, plus Spring Security test support | `be-spring-testing-security` |
 | `@ConfigurationProperties` binding, validation, app refusing to start on bad config | Validator unit tests, or `SpringApplicationBuilder` | `be-spring-testing-properties` |
 | Custom queries, entity mappings, constraints, migrations, transactional behaviour | Repository tests in the shared `@SpringBootTest`, against the real database engine | `be-spring-testing-persistence` |
 | Outbound HTTP client code (only when the application has an outbound HTTP integration): the requests the app sends, how it maps responses and errors | `MockRestServiceServer`, alone or with `@RestClientTest` | — |
-| One technical layer of a large, slow-starting app, while iterating fast | Test slice: `@WebMvcTest`, `@DataJdbcTest`, `@JdbcTest`, … (see **Slices**) | the layer's skill |
 | One business module of a Spring Modulith app | `@ApplicationModuleTest`; read [modules.md](modules.md) | — |
 | The app wires up and its properties are valid | The `contextLoads()` test from start.spring.io | — |
 
 ## Rules of thumb
 
+- **The lowest layer that shows the defect** (`be-testing-conventions`, "Which test where"): a refusal a unit or web test proves gets no `*IT`.
 - **Flows in Spring tests, branches in unit tests.** A Spring Boot test expresses "when the user does X, Y happens". When reaching one branch needs elaborate GIVEN setup across many beans, extract that logic into a class and unit-test the branches there.
 - **Stub external systems.** Replace third-party APIs and services you don't run locally with `@MockitoBean` or a `@TestBean` stub. Live calls make tests slow, flaky and quota-hungry, and they can't simulate failure modes. Leave real calls to end-to-end tests outside the Spring test suite. Mocks of external systems are declared once, in the shared base class (`be-testing-conventions`).
 - **Verify through behaviour.** Assert on HTTP responses and on services, not on repository tables, so a data-model refactoring doesn't break behaviour tests.
@@ -48,17 +49,10 @@ cases) are set by ADR-STACK-00006.
 
 ## Slices
 
-A slice loads one technical layer plus the infrastructure needed to test it. Reach for one only when both hold:
+A slice loads one technical layer plus the infrastructure needed to test it. The suite has exactly one, the web slice `AbstractWebTest` with all controllers. Each distinct slice is one more context to start and many thin slices thrash the context cache, so a test joins it and nobody writes another one.
 
-- the app is large or slow to start (many beans, Hibernate scanning, Testcontainers, slow startup logic), and
-- you want a fast feedback loop on that layer, for example while doing TDD.
-
-Otherwise a `@SpringBootTest` that reuses the suite's cached context is faster overall: each distinct slice is one more context to start, and many thin slices thrash the context cache.
-
-- **One slice annotation per class.** Each slice carries its own `@BootstrapWith`; combining two fails with `found multiple declarations of @BootstrapWith`.
-- **If a slice needs many mocks**, the code under test depends on too much: that is an architecture signal.
-- How to write each slice lives with its layer: `@WebMvcTest` in `be-spring-testing-web`, `@DataJdbcTest` / `@JdbcTest` in `be-spring-testing-persistence` (no JPA in this backend).
-- Naming: a slice with mocks is a `*Test`; everything on the shared base class is an `*IT` (`be-testing-conventions`).
+- Repositories are tested in the shared context of `AbstractIT`, not in a `@DataJdbcTest` or `@JdbcTest` slice (`be-spring-testing-persistence`).
+- Naming: the web slice is a `*Test`; everything on the shared base class is an `*IT` (`be-testing-conventions`).
 
 ## Startup failures
 
@@ -69,4 +63,4 @@ Otherwise a `@SpringBootTest` that reuses the suite's cached context is faster o
 Modified for this application's Java base — this file has been changed from the original.
 Source: [Kehrlann/spring-boot-testing-skills](https://github.com/Kehrlann/spring-boot-testing-skills),
 Apache License 2.0 (see `LICENSE.txt`); original content by Daniel Garnier-Moiroux.
-Changes: flows on the shared IT base class, no JPA slices, references to skills not used here removed.
+Changes: flows on the shared IT base class, one shared web slice, no JPA slices, references to skills not used here removed.

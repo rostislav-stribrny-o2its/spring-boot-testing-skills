@@ -43,7 +43,7 @@ Each of the following makes a test class's configuration differ from every class
 
 ## The shared IT base class
 
-Put every customization the suite needs on one abstract base class per application, so all test classes share one cache key. The names are fixed by `be-testing-conventions`: `AbstractIT` (`backend-service`), `AbstractSchedulerIT` (`scheduler-service`); every subclass is an `*IT`.
+Put every customization the suite needs on one abstract base class per application, so all test classes share one cache key. The names are fixed by `be-testing-conventions`: `AbstractIT` (`backend-service`), `AbstractWebTest` for the web slice without a database (`backend-service`), `AbstractSchedulerIT` (`scheduler-service`); every subclass is an `*IT`.
 
 ```java
 @SpringBootTest(properties = { "startup.delay=100ms" })
