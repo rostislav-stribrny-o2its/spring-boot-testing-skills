@@ -94,7 +94,7 @@ Spring Data JDBC has no persistence context: `save(...)` runs the SQL immediatel
 
 - Test each read query with matching and non-matching rows, and assert the projected `…Row` fields (types, nulls, scale of `numeric`).
 - A query returning a `Stream` must be consumed inside a transaction and closed: in the test, wrap the call in a `TransactionTemplate` and a try-with-resources block, the same way production code does. A test that reads the stream outside a transaction hides the real failure mode.
-- To prove streaming really happens (PostgreSQL streams only with autocommit off and a fetch size), assert the configured fetch size on the `JdbcTemplate` behind the `JdbcClient` (`spring.jdbc.template.fetch-size`), or test the query against a data set larger than the fetch size.
+- To prove streaming really happens (PostgreSQL streams only with autocommit off and a fetch size), test the query against a data set larger than the fetch size.
 - A plan check (`EXPLAIN ANALYZE`) after a rolled back write, such as a preview, sees one dead version of every row it wrote: `actual rows` of an index node is a multiple of the live rows. Bound it by the number of versions, or assert on the heap node and `Rows Removed by Filter`, which stay exact.
 
 ## Transactions in tests
